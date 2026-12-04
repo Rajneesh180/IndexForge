@@ -54,7 +54,7 @@ A React + TypeScript + Vite application is now implemented. Build it with `npm i
 
 `render.yaml` explicitly selects the free compute plan and disables automatic deploys. Render's free instance hours are shared across services in a workspace; confirm available quota before creating a service, particularly if CommerceFlow is hosted there. The profile is a single-host demonstration, not multi-host high availability. Free hosting can sleep or exhaust its quota. The image verification workflow uses a 512 MiB memory limit and 0.5 CPU, not a guarantee of performance on Render's smaller free CPU allocation. The hosted image fails its build rather than silently substituting the starter snapshot if the API import fails.
 
-To run locally: `DOCKER_BUILDKIT=1 docker build -f Dockerfile.hosted -t indexforge-hosted . && docker run --rm -p 8080:8080 --memory=512m indexforge-hosted`. A GitHub API token can be provided as a BuildKit secret, not a build argument or committed file. Production deployment is not yet verified.
+To run locally: `DOCKER_BUILDKIT=1 docker build -f Dockerfile.hosted -t indexforge-hosted . && docker run --rm -p 8080:8080 --memory=512m indexforge-hosted`. A GitHub API token can be provided as a BuildKit secret, not a build argument or committed file. [Hosted image CI](https://github.com/Rajneesh180/IndexForge/actions/runs/47328960131) verified 1,500 records, 25,892 vocabulary terms, three responding shards, and 109.9 MiB container memory at the post-query observation (512 MiB configured limit). This is a smoke-test measurement, not peak memory or a load-test claim. Public deployment is not yet verified.
 
 ## License
 

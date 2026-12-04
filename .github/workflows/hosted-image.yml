@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['Dockerfile.hosted','cmd/indexforge-host/**','render.yaml','.github/workflows/hosted-image.yml']
+    paths: ['Dockerfile.hosted','cmd/indexforge-host/**','cmd/indexforge/**','internal/**','frontend/**','render.yaml','.github/workflows/hosted-image.yml']
 permissions:
   contents: read
 jobs:
@@ -43,5 +43,26 @@ jobs:
           print('Public coordinator and all three independent shards responded.')
           PY
           docker stats --no-stream indexforge-hosted
+      - name: Verify supervised shard restart
+        run: |
+          docker exec indexforge-hosted sh -c 'for p in /proc/[0-9]*/cmdline; do if tr "\\000" " " < "$p" | grep -q "^/indexforge shard .* -id 0 -addr 127.0.0.1:18100 "; then echo "$p"; fi; done' > /tmp/primary-pid
+          test "$(wc -l < /tmp/primary-pid)" -eq 1
+          pid=$(cut -d/ -f3 /tmp/primary-pid)
+          docker exec indexforge-hosted kill -KILL "$pid"
+          python3 - <<'PY'
+          import json,time,urllib.request
+          recovered=False
+          for _ in range(60):
+              try:
+                  with urllib.request.urlopen('http://127.0.0.1:8080/api/search?q=TLS',timeout=10) as r:
+                      result=json.load(r)
+                  if not result['partial'] and not result['shards'][0]['replica']:
+                      recovered=True
+                      break
+              except OSError: pass
+              time.sleep(0.5)
+          assert recovered,'supervisor did not restore primary'
+          print('Primary recovered under the hosted supervisor.')
+          PY
       - if: always()
         run: docker logs indexforge-hosted || true; docker rm -f indexforge-hosted || true

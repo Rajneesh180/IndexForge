@@ -217,7 +217,9 @@ func webHandler(stats func() any, query func(context.Context, string, int) map[s
 			return
 		}
 		entry := "index.html"
-		if built { entry = "ui/index.html" }
+		if built {
+			entry = "ui/index.html"
+		}
 		b, e := web.Files.ReadFile(entry)
 		if e != nil {
 			http.Error(w, "unavailable", 500)
@@ -228,7 +230,11 @@ func webHandler(stats func() any, query func(context.Context, string, int) map[s
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+		policy := "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+		if built {
+			policy = "default-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+		}
+		w.Header().Set("Content-Security-Policy", policy)
 		m.ServeHTTP(w, r)
 	})
 }

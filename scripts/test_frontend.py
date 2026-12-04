@@ -6,7 +6,10 @@ with sync_playwright() as p:
     page = browser.new_page(viewport={"width": 1366, "height": 900})
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("console", lambda message: print("browser:", message.type, message.text) if message.type == "error" else None)
+    page.on("response", lambda response: print("HTTP", response.status, response.url) if response.status >= 400 else None)
     page.goto("http://127.0.0.1:8080")
+    page.screenshot(path="frontend-initial.png", full_page=True)
     expect(page.get_by_role("heading", name="Find the issue that matters.")).to_be_visible()
     page.get_by_role("button", name="Find good first issues in Kubernetes", exact=True).click()
     expect(page.get_by_text("2 results returned")).to_be_visible()

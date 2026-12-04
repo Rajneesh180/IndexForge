@@ -36,6 +36,8 @@ Immutable generation directories contain checksummed document partitions and cor
 Run `docker compose up -d --build` to build one immutable generation and start three shard containers, a replica and the coordinator. Only the coordinator exposes a local port (8080). To use imported records, first import to `data/index.json` and run `INDEXFORGE_CORPUS=data/index.json docker compose up -d --build`. A new image rebuilds the generation; this is not online rebalancing. Stop and restart a shard using `docker compose stop shard0` and `docker compose start shard0`. Container verification uses the small starter dataset; the separate real-corpus workflow measures networked behavior on imported records.
 
 ## Verification
+
+[Measured results on 5,000 real GitHub records](docs/benchmark-2026-12-04.md).
 ```sh
 go vet ./...
 go test -race ./...

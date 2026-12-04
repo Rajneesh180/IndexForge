@@ -43,6 +43,26 @@ jobs:
           print('Public coordinator and all three independent shards responded.')
           PY
           docker stats --no-stream indexforge-hosted
+      - name: Verify real GitHub live search beyond indexed repositories
+        run: |
+          python3 - <<'PY'
+          import json, urllib.parse, urllib.request
+          base='http://127.0.0.1:8080'
+          with urllib.request.urlopen(base+'/api/stats',timeout=10) as r:
+              before=json.load(r)
+          repo='prometheus/prometheus'
+          assert repo not in before['repositories'], before
+          q=urllib.parse.urlencode({'q':'repo:'+repo+' is:open is:issue','limit':3})
+          with urllib.request.urlopen(base+'/api/live-search?'+q,timeout=20) as r:
+              live=json.load(r)
+          assert live['source']=='github_live' and 0<len(live['hits'])<=3,live
+          assert all(h['repo']==repo and h['state']=='open' and h['kind']=='issue' and h['url'].startswith('https://github.com/'+repo+'/issues/') for h in live['hits']),live
+          assert 'shards' not in live,live
+          with urllib.request.urlopen(base+'/api/stats',timeout=10) as r:
+              after=json.load(r)
+          assert before==after,'live search mutated indexed generation'
+          print('Real public GitHub API verified:',json.dumps({'source':live['source'],'total_count':live['total_count'],'hits':[{'number':h['number'],'url':h['url']} for h in live['hits']]}))
+          PY
       - name: Verify supervised shard restart
         run: |
           docker exec indexforge-hosted sh -c 'for p in /proc/[0-9]*/cmdline; do if tr "\\000" " " < "$p" | grep -q "^/indexforge shard .* -id 0 -addr 127.0.0.1:18100 "; then echo "$p"; fi; done' > /tmp/primary-pid

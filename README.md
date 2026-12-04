@@ -50,6 +50,10 @@ A React + TypeScript + Vite application is now implemented. Build it with `npm i
 
 ## Hosted demonstration (deployment profile)
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2FRajneesh180%2FIndexForge)
+
+Review the Blueprint before approving: it must create only the new `indexforge` free web service, using `Dockerfile.hosted`. Confirm the workspace has sufficient free hours and build/bandwidth allowances and that no billable resources are selected. Do not change existing services. Once deployed, verify `/api/stats`, `/api/search?q=TLS`, and `/api/live-search?q=repo%3Aprometheus%2Fprometheus%20is%3Aopen%20is%3Aissue&limit=3`. Live search uses GitHub's unauthenticated public API and may be rate limited.
+
 `Dockerfile.hosted` builds the React interface and imports up to 1,500 actual public GitHub records from five repositories during the image build. It prepares a checksummed generation and starts three independent shard processes, one replica and the public coordinator in a single container. A supervisor restarts exited child processes. The indexed snapshot is fixed at build time; no unauthenticated live ingestion or failure controls are exposed. No private repository is accessed.
 
 `render.yaml` explicitly selects the free compute plan and disables automatic deploys. Render's free instance hours are shared across services in a workspace; confirm available quota before creating a service, particularly if CommerceFlow is hosted there. The profile is a single-host demonstration, not multi-host high availability. Free hosting can sleep or exhaust its quota. The image verification workflow uses a 512 MiB memory limit and 0.5 CPU, not a guarantee of performance on Render's smaller free CPU allocation. The hosted image fails its build rather than silently substituting the starter snapshot if the API import fails.

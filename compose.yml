@@ -1,0 +1,33 @@
+name: indexforge
+x-node: &node
+  image: indexforge-local:dev
+  build:
+    context: .
+    args:
+      CORPUS: ${INDEXFORGE_CORPUS:-data/seed.json}
+  entrypoint: ["/indexforge"]
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [cluster]
+  restart: unless-stopped
+services:
+  shard0:
+    <<: *node
+    command: ["shard","-dir","/generation","-id","0","-addr","0.0.0.0:8100"]
+  shard1:
+    <<: *node
+    command: ["shard","-dir","/generation","-id","1","-addr","0.0.0.0:8100"]
+  shard2:
+    <<: *node
+    command: ["shard","-dir","/generation","-id","2","-addr","0.0.0.0:8100"]
+  replica0:
+    <<: *node
+    command: ["shard","-dir","/generation","-id","0","-addr","0.0.0.0:8100"]
+  coordinator:
+    <<: *node
+    command: ["coordinator","-dir","/generation","-addr","0.0.0.0:8080","-routes","http://shard0:8100|http://replica0:8100,http://shard1:8100,http://shard2:8100","-timeout","2s"]
+    depends_on: [shard0,shard1,shard2,replica0]
+    ports: ["127.0.0.1:8080:8080"]
+networks:
+  cluster:

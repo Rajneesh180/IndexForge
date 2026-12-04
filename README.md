@@ -31,13 +31,21 @@ go build -o /tmp/indexforge ./cmd/indexforge
 ```
 Immutable generation directories contain checksummed document partitions and corpus-wide BM25 statistics. Posting lists are rebuilt on startup. The coordinator fans out HTTP queries, merges results and tries configured same-generation replicas. Missing partitions are reported explicitly. Replication is static snapshot replication, not an online consensus system.
 
+### Local container cluster
+
+Run `docker compose up -d --build` to build one immutable generation and start three shard containers, a replica and the coordinator. Only the coordinator exposes a local port (8080). To use imported records, first import to `data/index.json` and run `INDEXFORGE_CORPUS=data/index.json docker compose up -d --build`. A new image rebuilds the generation; this is not online rebalancing. Stop and restart a shard using `docker compose stop shard0` and `docker compose start shard0`. Container verification uses the small starter dataset; the separate real-corpus workflow measures networked behavior on imported records.
+
 ## Verification
 ```sh
 go vet ./...
 go test -race ./...
 go run ./cmd/indexforge benchmark -data data/real-corpus.json -min-docs 1000 -runs 300 -trials 3
 ```
-The benchmark measures sequential in-process queries and compares single versus logical-shard ranking; it is not network throughput. The manual real-corpus workflow fetches actual records and publishes measured evidence. Networked tests on the small local starter dataset are smoke checks only.
+The benchmark measures sequential in-process queries and compares single versus logical-shard ranking; it is not network throughput. The real-corpus workflow fetches actual records and publishes separate in-process and networked-process benchmark reports. Networked tests on the small local starter dataset are smoke checks only.
 
 ## Frontend and next milestones
-A React + TypeScript + Vite application is now implemented. Build it with `npm install --prefix frontend && npm run build --prefix frontend` before building the Go binary; assets are embedded and served from the same origin. Without a frontend build, Go serves the legacy workbench. The browser verification workflow exercises search, repository management instructions, query trace, evidence, dark mode and mobile layout. Public import is intentionally CLI-only; no unauthenticated ingestion endpoint is exposed. The design target separates Search, Repositories, Cluster and Evidence. Show the parsed filters, source-linked results, unknown metadata and snapshot freshness; expose actual shard timing and partial-result warnings. Do not substitute simulated metrics for measured values. Remaining: confirmed browser tests and production deployment, persisted posting segments, incremental checkpoints and deletion reconciliation, online replica synchronization, real-corpus ranking judgments, networked benchmarks, deployment and license.
+A React + TypeScript + Vite application is now implemented. Build it with `npm install --prefix frontend && npm run build --prefix frontend` before building the Go binary; assets are embedded and served from the same origin. Without a frontend build, Go serves the legacy workbench. The browser verification workflow exercises search, repository management instructions, query trace, evidence, dark mode and mobile layout. Public import is intentionally CLI-only; no unauthenticated ingestion endpoint is exposed. The design target separates Search, Repositories, Cluster and Evidence. Show the parsed filters, source-linked results, unknown metadata and snapshot freshness; expose actual shard timing and partial-result warnings. Do not substitute simulated metrics for measured values. Remaining: confirmed browser tests and production deployment, persisted posting segments, incremental checkpoints and deletion reconciliation, online replica synchronization, real-corpus ranking judgments, networked benchmark results and deployment.
+
+## License
+
+IndexForge source code is licensed under Apache-2.0. Indexed GitHub records remain subject to their respective original terms and rights.

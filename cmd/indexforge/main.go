@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -160,6 +161,8 @@ func main() {
 				res.Hits[i].Body = ""
 			}
 			return map[string]any{"hits": res.Hits, "query": res.Query, "elapsed_ms": res.ElapsedMS, "partial": res.Partial, "shards": res.Shards, "generation": res.Generation}
+		}, func(ctx context.Context, input string, k int) (any,error) {
+			return github.SearchIssues(ctx,input,k,m.Corpus.Repos)
 		}))
 	case "benchmark":
 		benchmark(os.Args[2:])
@@ -198,9 +201,27 @@ func handler(x *search.Index) http.Handler {
 			hits[i].Body = ""
 		}
 		return map[string]any{"hits": hits, "query": q, "elapsed_ms": elapsed, "partial": false}
-	})
+	}, func(ctx context.Context, input string, k int) (any,error) {
+		return github.SearchIssues(ctx,input,k,x.Corpus().Repos)
+	}))
 }
-func webHandler(stats func() any, query func(context.Context, string, int) map[string]any) http.Handler {
+
+type liveSearchGate struct {
+	mu sync.Mutex
+	start time.Time
+	count int
+}
+var publicLiveGate liveSearchGate
+func (g *liveSearchGate) allow(now time.Time) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.start.IsZero() || now.Sub(g.start)>=time.Minute || now.Before(g.start) {g.start=now;g.count=0}
+	if g.count>=8 {return false}
+	g.count++
+	return true
+}
+
+func webHandler(stats func() any, query func(context.Context, string, int) map[string]any, live func(context.Context,string,int)(any,error)) http.Handler {
 	m := http.NewServeMux()
 	write := func(w http.ResponseWriter, v any) {
 		w.Header().Set("Content-Type", "application/json")
@@ -208,6 +229,30 @@ func webHandler(stats func() any, query func(context.Context, string, int) map[s
 		json.NewEncoder(w).Encode(v)
 	}
 	m.HandleFunc("GET /api/stats", func(w http.ResponseWriter, r *http.Request) { write(w, stats()) })
+	m.HandleFunc("GET /api/live-search", func(w http.ResponseWriter,r *http.Request) {
+		input:=r.URL.Query().Get("q")
+		if len(input)>512 {http.Error(w,"query exceeds 512 bytes",http.StatusBadRequest);return}
+		k:=30
+		if v:=r.URL.Query().Get("limit");v!="" {
+			var err error
+			k,err=strconv.Atoi(v)
+			if err!=nil || k<1 || k>30 {http.Error(w,"live result limit must be 1–30",http.StatusBadRequest);return}
+		}
+		if live==nil {http.Error(w,"live search unavailable",http.StatusServiceUnavailable);return}
+		if !publicLiveGate.allow(time.Now()) {w.Header().Set("Retry-After","60");http.Error(w,"Live search is temporarily rate limited. Try again in a minute.",http.StatusTooManyRequests);return}
+		ctx,cancel:=context.WithTimeout(r.Context(),10*time.Second)
+		defer cancel()
+		result,err:=live(ctx,input,k)
+		if err!=nil {
+			status:=http.StatusBadGateway
+			if strings.Contains(err.Error(),"query") || strings.Contains(err.Error(),"repository") || strings.Contains(err.Error(),"assignee") || strings.Contains(err.Error(),"language") || strings.Contains(err.Error(),"state") {status=http.StatusBadRequest}
+			if strings.Contains(err.Error(),"GitHub 403") || strings.Contains(err.Error(),"GitHub 429") {status=http.StatusServiceUnavailable;w.Header().Set("Retry-After","60")}
+			if ctx.Err()!=nil {status=http.StatusGatewayTimeout}
+			http.Error(w,err.Error(),status);return
+		}
+		write(w,result)
+	})
+
 	m.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
 		input := r.URL.Query().Get("q")
 		if len(input) > 512 {

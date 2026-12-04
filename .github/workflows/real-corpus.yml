@@ -1,6 +1,9 @@
 name: Real GitHub corpus benchmark
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/real-corpus.yml', 'scripts/test_network.py']
 permissions:
   contents: read
 concurrency:
@@ -8,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   benchmark:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -27,9 +30,15 @@ jobs:
           go run ./cmd/indexforge benchmark -data data/real-corpus.json -min-docs 1000 -runs 300 -trials 3 > data/real-benchmark.json
           cat data/real-benchmark.json
           sha256sum data/real-corpus.json
+      - name: Verify networked shards and recovery
+        run: |
+          go build -o /tmp/indexforge ./cmd/indexforge
+          python3 scripts/test_network.py /tmp/indexforge data/real-corpus.json > data/network-benchmark.json
+          cat data/network-benchmark.json
       - uses: actions/upload-artifact@v4
         with:
           name: real-github-benchmark
           path: |
             data/real-benchmark.json
+            data/network-benchmark.json
             data/real-corpus.json.manifest.json

@@ -43,7 +43,7 @@ func Prepare(source, dir string, n int) (Manifest, error) {
 	if e = json.Unmarshal(raw, &docs); e != nil {
 		return m, e
 	}
-	x, e := search.Build(docs, 1)
+	x, e := search.Build(docs, n)
 	if e != nil {
 		return m, e
 	}
@@ -66,26 +66,24 @@ func Prepare(source, dir string, n int) (Manifest, error) {
 		return m, e
 	}
 	defer os.RemoveAll(tmp)
-	parts := make([][]search.Document, n)
-	for i := range parts {
-		parts[i] = []search.Document{}
+	for i,count := range x.Stats().Shards {
+		b, err := x.MarshalSegment(i)
+		if err != nil { return m,err }
+		f, err := os.Create(filepath.Join(tmp,fmt.Sprintf("shard-%d.json",i)))
+		if err != nil { return m,err }
+		if _,err = f.Write(b);err==nil {err=f.Sync()}
+		closeErr:=f.Close()
+		if err!=nil {return m,err}
+		if closeErr!=nil {return m,closeErr}
+		m.Checksums[i]=digest(b)
+		m.Counts[i]=count
 	}
-	for _, d := range x.Documents() {
-		id := search.Partition(d.ID(), n)
-		parts[id] = append(parts[id], d)
-	}
-	for i, p := range parts {
-		file := filepath.Join(tmp, fmt.Sprintf("shard-%d.json", i))
-		if e = search.Save(file, p); e != nil {
-			return m, e
-		}
-		b, e := os.ReadFile(file)
-		if e != nil {
-			return m, e
-		}
-		m.Checksums[i] = digest(b)
-		m.Counts[i] = len(p)
-	}
+	// Flush the directory entries before publishing the immutable generation.
+	td, err := os.Open(tmp)
+	if err != nil {return m,err}
+	err=td.Sync()
+	td.Close()
+	if err!=nil {return m,err}
 	identity, _ := json.Marshal(m)
 	m.Generation = digest(identity)
 	b, e := json.MarshalIndent(m, "", "  ")
@@ -106,6 +104,11 @@ func Prepare(source, dir string, n int) (Manifest, error) {
 	if ce != nil {
 		return m, ce
 	}
+	td, e = os.Open(tmp)
+	if e != nil {return m,e}
+	e=td.Sync()
+	td.Close()
+	if e!=nil {return m,e}
 	if e = os.Rename(tmp, dir); e != nil {
 		return m, e
 	}
@@ -150,19 +153,14 @@ func LoadShard(dir string, id int) (Manifest, *search.Index, error) {
 	if digest(b) != m.Checksums[id] {
 		return m, nil, fmt.Errorf("shard checksum mismatch")
 	}
-	var d []search.Document
-	if e = json.Unmarshal(b, &d); e != nil {
-		return m, nil, e
-	}
-	for _, v := range d {
-		if search.Partition(v.ID(), len(m.Counts)) != id {
-			return m, nil, fmt.Errorf("wrong partition")
+	x,e:=search.LoadSegment(b)
+	if e!=nil {return m,nil,e}
+	for _,v:=range x.Documents() {
+		if search.Partition(v.ID(),len(m.Counts))!=id {
+			return m,nil,fmt.Errorf("wrong partition")
 		}
 	}
-	x, e := search.Build(d, 1)
-	if e == nil && x.Stats().Documents != m.Counts[id] {
-		e = fmt.Errorf("shard count mismatch")
-	}
+	if x.Stats().Documents!=m.Counts[id] {return m,nil,fmt.Errorf("shard count mismatch")}
 	return m, x, e
 }
 

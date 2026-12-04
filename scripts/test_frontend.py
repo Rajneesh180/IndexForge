@@ -1,0 +1,31 @@
+"""Exercise the built React app against the actual Go API and real starter records."""
+from playwright.sync_api import sync_playwright, expect
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    page = browser.new_page(viewport={"width": 1366, "height": 900})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto("http://127.0.0.1:8080")
+    expect(page.get_by_role("heading", name="Find the issue that matters.")).to_be_visible()
+    page.get_by_role("button", name="Find good first issues in Kubernetes", exact=True).click()
+    expect(page.get_by_text("2 results returned")).to_be_visible()
+    expect(page.get_by_role("link", name="retry.OnErrorWithContext / retry.RetryOnConflictWithContext", exact=False)).to_be_visible()
+    page.screenshot(path="frontend-search.png", full_page=True)
+    page.get_by_role("button", name="Repositories", exact=True).click()
+    expect(page.get_by_role("heading", name="Repository index")).to_be_visible()
+    page.get_by_label("Repository URL or owner/name").fill("https://github.com/prometheus/prometheus")
+    expect(page.get_by_text("go run ./cmd/indexforge import -repos prometheus/prometheus -pages 10 -data data/index.json", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Cluster", exact=True).click()
+    expect(page.get_by_role("heading", name="Query execution")).to_be_visible()
+    expect(page.get_by_text("Logical shards only; no independent-node measurements in local mode.")).to_be_visible()
+    page.get_by_role("button", name="Evidence", exact=True).click()
+    expect(page.get_by_role("heading", name="Engineering evidence")).to_be_visible()
+    page.get_by_label("Color theme").select_option("dark")
+    page.screenshot(path="frontend-evidence-dark.png", full_page=True)
+    page.get_by_role("button", name="Search", exact=True).click()
+    page.set_viewport_size({"width":390,"height":844})
+    page.screenshot(path="frontend-mobile.png", full_page=True)
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "mobile overflow"
+    assert not errors, errors
+    browser.close()

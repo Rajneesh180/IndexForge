@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"flag"
+	"io/fs"
 	"fmt"
 	"indexforge/internal/cluster"
 	"indexforge/internal/github"
@@ -204,12 +205,20 @@ func webHandler(stats func() any, query func(context.Context, string, int) map[s
 		}
 		write(w, query(r.Context(), input, k))
 	})
+	ui, uiErr := fs.Sub(web.Files, "ui")
+	_, builtErr := web.Files.ReadFile("ui/index.html")
+	built := uiErr == nil && builtErr == nil
+	if built {
+		m.Handle("GET /assets/", http.FileServer(http.FS(ui)))
+	}
 	m.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
 			return
 		}
-		b, e := web.Files.ReadFile("index.html")
+		entry := "index.html"
+		if built { entry = "ui/index.html" }
+		b, e := web.Files.ReadFile(entry)
 		if e != nil {
 			http.Error(w, "unavailable", 500)
 			return

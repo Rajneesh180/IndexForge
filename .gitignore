@@ -4,3 +4,9 @@
 /data/*.manifest.json
 /data/real-corpus.json
 /data/real-benchmark.json
+
+/frontend/node_modules/
+/web/ui/*
+!/web/ui/.keep
+/frontend/playwright-report/
+/frontend/test-results/

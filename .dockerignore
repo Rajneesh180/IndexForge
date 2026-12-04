@@ -1,0 +1,6 @@
+frontend/node_modules
+frontend/test-results
+.git
+web/ui/assets
+web/ui/index.html
+data/real-corpus.json

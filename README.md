@@ -1,65 +1,220 @@
 # IndexForge
 
-A distributed full-text search engine in Go for public GitHub issues and pull requests. A single-process baseline and a networked multi-process prototype are implemented. Independent processes and Docker cluster behavior are verified in CI; no multi-host production deployment is claimed.
+**Distributed full-text search engine for open-source GitHub issues and pull requests, built from scratch in Go.**
 
-## Real data
-The bundled 21-record, title-only snapshot is sourced from public GitHub issues across four repositories. It is a starter smoke-test dataset, not a representative benchmark. See [provenance](data/PROVENANCE.md). The importer fetches official GitHub REST API records, rejects private repositories, retains original URLs, labels, timestamps and assignees when available, and deduplicates by repository and issue number. Bodies are capped at 32,000 Unicode characters. The snapshot is committed atomically after a successful import; a companion manifest records provenance and checksum. Use `-incremental` on repeated imports to maintain per-repository checkpoints in the checksum-bound manifest. The first run bootstraps a bounded latest-record window; it does not claim full historical coverage. Later runs use a two-minute overlap and retain the old checkpoint if a page cap is reached; increase `-pages` to complete the interval. Timestamp-based GitHub pagination is not a transactional snapshot, and deletions/transfers are not reconciled. A mismatched manifest and snapshot fail closed; restore matching files or re-bootstrap with a normal import.
+[Live demo](https://indexforge-m1sc.onrender.com/) · [Performance benchmark](docs/optimization-2026-12-04.md) · [CI verification](https://github.com/Rajneesh180/IndexForge/actions/runs/47355008944) · [Hosted integration tests](https://github.com/Rajneesh180/IndexForge/actions/runs/47355008792)
 
-## Run
-Go 1.23 or newer, with no external Go dependencies.
-```sh
+![Go verification](https://github.com/Rajneesh180/IndexForge/actions/workflows/ci.yml/badge.svg)
+![Frontend verification](https://github.com/Rajneesh180/IndexForge/actions/workflows/frontend.yml/badge.svg)
+![Hosted verification](https://github.com/Rajneesh180/IndexForge/actions/workflows/hosted-image.yml/badge.svg)
+![Go](https://img.shields.io/badge/Go-1.23%2B-00ADD8?logo=go&logoColor=white)
+![License](https://img.shields.io/badge/License-Apache%202.0-blue)
+
+IndexForge implements its own inverted index, BM25 ranking, immutable disk-backed segments and HTTP scatter/gather query execution without Elasticsearch, OpenSearch or external Go search libraries. It indexes real public GitHub records and exposes a React workbench for searching issues, exploring repositories and inspecting shard execution.
+
+The public demo runs three independent primary shard processes, one replica and a coordinator on a single Render instance. A separate GitHub Live mode extends discovery beyond the imported corpus without conflating external search results with IndexForge's own ranking.
+
+## Measured performance
+
+**14.64× higher sequential query throughput · 96.94% lower median trial p95 latency**
+
+Controlled before/after benchmark on the same 5,000 unique public GitHub records:
+
+| Metric | Baseline | Optimized |
+| --- | ---: | ---: |
+| Median sequential HTTP throughput | 26.69 queries/s | **390.68 queries/s** |
+| Median trial p50 | 24.74 ms | **2.37 ms** |
+| Median trial p95 | 129.83 ms | **3.98 ms** |
+| Median trial p99 | 138.84 ms | **6.84 ms** |
+| Restart + parity verification | 863.21 ms | **432.20 ms** |
+
+Both versions passed 12/12 single-node versus networked ranking parity checks, primary-to-replica failover, explicit partial-result handling and recovery after restart.
+
+The optimization combines a bounded top-K heap, deferred snippet generation, smaller inter-shard responses and persisted posting segments.
+
+**Methodology:** three trials of 120 sequential loopback HTTP requests per variant on the same GitHub Actions runner and identical corpus. Baseline ran before optimized; restart figures are single observations including verification. These are controlled prototype measurements, not concurrent capacity, multi-host performance or live production SLA.
+
+[Benchmark methodology and dataset checksum](docs/optimization-2026-12-04.md) · [Verified Actions run and raw artifacts](https://github.com/Rajneesh180/IndexForge/actions/runs/47326657237) · [Original real-corpus benchmark](docs/benchmark-2026-12-04.md)
+
+## Explore the live demo
+
+[Open IndexForge](https://indexforge-m1sc.onrender.com/)
+
+| Workspace | What to try |
+| --- | --- |
+| Search | `Find good first issues in Kubernetes`, `memory leak`, `TLS certificate`, or `repo:golang/go is:open` |
+| GitHub live | `repo:prometheus/prometheus is:open is:issue` — discover issues outside the indexed repositories |
+| Repositories | Inspect indexed repositories and generation timestamp; generate a CLI import command for another public repository |
+| Cluster | Run an indexed query and inspect actual shard timings, replica routing and partial-result indicators |
+| Evidence | Explore measured performance, benchmark methodology and reproducible CI runs |
+
+The **IndexForge index** mode uses custom BM25 over a bounded snapshot; **GitHub live** retrieves up to 30 public results directly from GitHub's Issues Search API, ordered by update time. Live results are labeled separately and never counted as shard benchmarks. Free hosting may sleep between requests. Live API discovery is subject to GitHub's unauthenticated rate limits.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    GH["Public GitHub REST API"]
+    I["Bounded importer / incremental checkpoints"]
+    S["Deduplicated JSON snapshot + checksum manifest"]
+    P["Partition builder / global BM25 statistics"]
+    UI["React + TypeScript workbench"]
+    C["Go HTTP coordinator"]
+    L["Bounded GitHub live search"]
+    GH --> I --> S --> P
+    UI --> C
+    C -->|Indexed search| A["Primary shard 0"]
+    C --> B["Primary shard 1"]
+    C --> D["Primary shard 2"]
+    C -. fallback .-> R["Replica of shard 0"]
+    P --> A
+    P --> B
+    P --> D
+    P --> R
+    C -->|Live search| L --> GH
+```
+
+Each shard loads a checksummed immutable segment containing documents, token lengths and inverted posting lists. The coordinator normalizes queries, dispatches concurrent HTTP requests and merges bounded top-K results using corpus-wide document frequencies and deterministic tie-breaking. A replica can serve the same generation if its primary fails; missing partitions are explicitly reported instead of silently presenting partial results as complete.
+
+| Component | Implementation |
+| --- | --- |
+| Search engine | [Go inverted index, BM25, filters and bounded top-K](internal/search/index.go) |
+| Storage | [Versioned immutable posting segments and validation](internal/search/segment.go) |
+| Distributed execution | [HTTP scatter/gather, generation checks and replica routing](internal/cluster/cluster.go) |
+| Data ingestion | [Public GitHub REST importer](internal/github/import.go) and [incremental checkpoints](cmd/indexforge/checkpoint.go) |
+| Live discovery | [Separate bounded public GitHub Search API](internal/github/live.go) |
+| Web application | [React, TypeScript and Vite](frontend/src/main.tsx) |
+| Deployment | [Hosted Docker image](Dockerfile.hosted), [process supervisor](cmd/indexforge-host/main.go), [Render Blueprint](render.yaml) |
+
+## Reliability and verification
+
+| Scenario | Evidence |
+| --- | --- |
+| Single-node and networked ranking parity | 12/12 queries, IDs and BM25 scores |
+| Primary termination | Same-generation replica restores ranking parity |
+| Primary and replica unavailable | Explicit partial-result response |
+| Process restart | Ranking parity restored; hosted supervisor recovery tested |
+| Hosted resource envelope | 1,500 real records; 110.7 MiB observed container memory after smoke test, under a 512 MiB limit |
+| Live API integration | Real results from Prometheus, outside the indexed corpus; indexed generation unchanged |
+| Browser behavior | Search-mode switching, filters, repository instructions, query trace, evidence, theme and mobile layout |
+
+[Real-corpus recovery and ranking tests](https://github.com/Rajneesh180/IndexForge/actions/runs/47326657237) · [Hosted integration and memory smoke test](https://github.com/Rajneesh180/IndexForge/actions/runs/47355008792) · [Browser verification](https://github.com/Rajneesh180/IndexForge/actions/runs/47353995602)
+
+The hosted memory figure is a point-in-time CI observation, not peak memory or a load-test result.
+
+## Data and indexing
+
+Three separate datasets serve different purposes:
+
+| Dataset | Records | Purpose |
+| --- | ---: | --- |
+| Bundled starter | 21 | Real, title-only smoke-test records |
+| Public demo | 1,500 at initial deployment | Bounded recent issues and PRs from five repositories |
+| Controlled benchmark | 5,000 | Identical real corpus for baseline and optimized measurements |
+
+The hosted build imports Kubernetes, Go, OpenTelemetry Collector, Redis and Next.js. Any public GitHub repository can be imported through the CLI. The importer retains original URLs, labels, timestamps, assignment metadata and repository language, caps bodies at 32,000 Unicode characters, rejects private repositories and deduplicates by repository and issue number.
+
+Incremental imports use a checksum-bound per-repository checkpoint with a two-minute overlap. If pagination reaches its cap, subsequent incremental imports retain the old checkpoint. Snapshot publication uses an atomic file replacement; mismatched checkpoint manifests fail closed. GitHub pagination is not a transactional snapshot, and deletions/transfers are not reconciled automatically.
+
+[Starter dataset provenance](data/PROVENANCE.md)
+
+## Run locally
+
+Requires Go 1.23+; Node.js 22 for the React frontend. The Go search engine has no third-party Go dependencies.
+
+```bash
+git clone https://github.com/Rajneesh180/IndexForge.git
+cd IndexForge
+npm install --prefix frontend
+npm run build --prefix frontend
 go run ./cmd/indexforge serve -data data/seed.json
 ```
-Open http://127.0.0.1:8080. Example: `good first issues in Kubernetes`, `TLS certificate`, `repo:golang/go is:open`.
 
-To fetch a bounded real corpus from five public repositories (up to 5,000 records, not a guaranteed count), run:
-```sh
-go run ./cmd/indexforge import -repos kubernetes/kubernetes,golang/go,open-telemetry/opentelemetry-collector,redis/redis,vercel/next.js -pages 10 -data data/real-corpus.json
+Open http://127.0.0.1:8080. This starts a single process with logical shards; without a frontend build it serves the legacy workbench.
+
+### Import real records
+
+```bash
+go run ./cmd/indexforge import \
+  -repos kubernetes/kubernetes,golang/go,open-telemetry/opentelemetry-collector,redis/redis,vercel/next.js \
+  -pages 10 -data data/real-corpus.json -incremental
+
+go run ./cmd/indexforge serve -data data/real-corpus.json
 ```
-An optional GITHUB_TOKEN increases API budget; never expose it in the browser or repository. The example requests up to 55 API calls. Rate limit responses stop the importer with diagnostic headers. [Official rate-limit documentation](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
 
-## Networked prototype
-```sh
+Re-run the import command to merge updates using saved checkpoints. The first import is a bounded bootstrap (up to 5,000 records in this example). Optionally set a server-side `GITHUB_TOKEN` for ingestion; never commit it or expose it in the browser. [GitHub REST API limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+
+### Run independent shard containers
+
+```bash
+docker compose up -d --build
+```
+
+Only the coordinator is exposed on port 8080. To use your imported dataset:
+
+```bash
+INDEXFORGE_CORPUS=data/real-corpus.json docker compose up -d --build
+```
+
+Exercise primary failure and recovery in this local environment:
+
+```bash
+docker compose stop shard0
+curl -fsS 'http://localhost:8080/api/search?q=TLS'
+docker compose start shard0
+```
+
+The Compose profile builds a fresh immutable generation. It does not perform online rebalancing.
+
+<details>
+<summary>Run the networked engine as independent Go processes without Docker</summary>
+
+```bash
 go build -o /tmp/indexforge ./cmd/indexforge
 /tmp/indexforge prepare -data data/seed.json -dir /tmp/indexforge-generation -shards 3
-# Separate processes:
+# Run the following five commands in separate terminals.
 /tmp/indexforge shard -dir /tmp/indexforge-generation -id 0 -addr 127.0.0.1:8100
 /tmp/indexforge shard -dir /tmp/indexforge-generation -id 1 -addr 127.0.0.1:8101
 /tmp/indexforge shard -dir /tmp/indexforge-generation -id 2 -addr 127.0.0.1:8102
 /tmp/indexforge shard -dir /tmp/indexforge-generation -id 0 -addr 127.0.0.1:8103
 /tmp/indexforge coordinator -dir /tmp/indexforge-generation -routes 'http://127.0.0.1:8100|http://127.0.0.1:8103,http://127.0.0.1:8101,http://127.0.0.1:8102'
 ```
-Immutable generation directories contain checksummed document partitions and corpus-wide BM25 statistics. Versioned on-disk segments persist documents, token lengths and inverted posting lists. Shards validate checksums, posting references and frequency totals on startup without retokenizing bodies. Generations created before segment format v1 must be regenerated. The coordinator fans out HTTP queries, merges results and tries configured same-generation replicas. Missing partitions are reported explicitly. Replication is static snapshot replication, not an online consensus system.
 
-### Local container cluster
+</details>
 
-Run `docker compose up -d --build` to build one immutable generation and start three shard containers, a replica and the coordinator. Only the coordinator exposes a local port (8080). To use imported records, first import to `data/index.json` and run `INDEXFORGE_CORPUS=data/index.json docker compose up -d --build`. A new image rebuilds the generation; this is not online rebalancing. Stop and restart a shard using `docker compose stop shard0` and `docker compose start shard0`. Container verification uses the small starter dataset; the separate real-corpus workflow measures networked behavior on imported records.
+## API
 
-## Verification
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | [`/api/stats`](https://indexforge-m1sc.onrender.com/api/stats) | Corpus size, repository list, partition counts and generation metadata |
+| GET | [`/api/search?q=TLS&limit=10`](https://indexforge-m1sc.onrender.com/api/search?q=TLS&limit=10) | Custom indexed ranking, parsed query, shard timings and partial-result status |
+| GET | [`/api/live-search?q=repo:prometheus/prometheus&limit=3`](https://indexforge-m1sc.onrender.com/api/live-search?q=repo%3Aprometheus%2Fprometheus&limit=3) | Public GitHub discovery, source, match count and API completeness |
 
-[Original measurements](docs/benchmark-2026-12-04.md) · [Controlled optimization benchmark on 5,000 real GitHub records](docs/optimization-2026-12-04.md).
-```sh
+Indexed searches support repository, state, record type, label, language and assignment filters. Common contributor-search phrases are normalized deterministically, not by an LLM.
+
+## Reproduce the tests
+
+```bash
 go vet ./...
 go test -race ./...
+go test -run '^$' -bench . -benchmem ./internal/search
 go run ./cmd/indexforge benchmark -data data/real-corpus.json -min-docs 1000 -runs 300 -trials 3
 ```
-The benchmark measures sequential in-process queries and compares single versus logical-shard ranking; it is not network throughput. The real-corpus workflow fetches actual records and publishes separate in-process and networked-process benchmark reports. Networked tests on the small local starter dataset are smoke checks only.
 
-## Frontend and next milestones
-A React + TypeScript + Vite application is now implemented. Build it with `npm install --prefix frontend && npm run build --prefix frontend` before building the Go binary; assets are embedded and served from the same origin. Without a frontend build, Go serves the legacy workbench. The browser verification workflow exercises search, repository management instructions, query trace, evidence, dark mode and mobile layout. Public import is intentionally CLI-only. The separate GitHub live search mode uses a bounded public Issues Search API request (up to 30 results, unauthenticated, per-process quota gate) and sorts by update time. GitHub results are not BM25 scores and do not populate shard measurements. The design target separates Search, Repositories, Cluster and Evidence. Show the parsed filters, source-linked results, unknown metadata and snapshot freshness; expose actual shard timing and partial-result warnings. Do not substitute simulated metrics for measured values. The browser suite and networked benchmark have passed in CI. Remaining: public deployment, deletion reconciliation, online replica synchronization and relevance judgments.
+The CLI benchmark measures in-process search. The real-corpus workflow separately runs the networked HTTP benchmark and publishes raw results. See [GitHub Actions](https://github.com/Rajneesh180/IndexForge/actions) for backend, frontend, container and real-data verification.
 
-## Hosted demonstration (deployment profile)
+## Deployment and scope
+
+The [public demo](https://indexforge-m1sc.onrender.com/) was deployed on Render on December 4, 2026, from commit [`6381cdf`](https://github.com/Rajneesh180/IndexForge/commit/6381cdfe5f168cc00e129068d7bf270d02451461). Deployment logs confirmed 1,500 imported records, three primary processes, one replica and a coordinator. Indexed search was verified through the public web interface; the external live-search integration was verified in hosted-container CI.
+
+`Dockerfile.hosted` builds a fresh real-data snapshot and the React interface, starts independent processes under a supervisor, and exposes only the coordinator. It fails rather than falling back silently to starter data when ingestion fails.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2FRajneesh180%2FIndexForge)
 
-Review the Blueprint before approving: it must create only the new `indexforge` free web service, using `Dockerfile.hosted`. Confirm the workspace has sufficient free hours and build/bandwidth allowances and that no billable resources are selected. Do not change existing services. Once deployed, verify `/api/stats`, `/api/search?q=TLS`, and `/api/live-search?q=repo%3Aprometheus%2Fprometheus%20is%3Aopen%20is%3Aissue&limit=3`. Live search uses GitHub's unauthenticated public API and may be rate limited.
+The Blueprint requests a free instance with automatic deployment disabled. Review workspace usage limits before deploying. Free instances may sleep; the demo is a single-host, multi-process deployment, not multi-host high availability. Replica synchronization is static and generation-based.
 
-`Dockerfile.hosted` builds the React interface and imports up to 1,500 actual public GitHub records from five repositories during the image build. It prepares a checksummed generation and starts three independent shard processes, one replica and the public coordinator in a single container. A supervisor restarts exited child processes. The indexed snapshot is fixed at build time; no unauthenticated live ingestion or failure controls are exposed. No private repository is accessed.
-
-`render.yaml` explicitly selects the free compute plan and disables automatic deploys. Render's free instance hours are shared across services in a workspace; confirm available quota before creating a service, particularly if CommerceFlow is hosted there. The profile is a single-host demonstration, not multi-host high availability. Free hosting can sleep or exhaust its quota. The image verification workflow uses a 512 MiB memory limit and 0.5 CPU, not a guarantee of performance on Render's smaller free CPU allocation. The hosted image fails its build rather than silently substituting the starter snapshot if the API import fails.
-
-To run locally: `DOCKER_BUILDKIT=1 docker build -f Dockerfile.hosted -t indexforge-hosted . && docker run --rm -p 8080:8080 --memory=512m indexforge-hosted`. A GitHub API token can be provided as a BuildKit secret, not a build argument or committed file. [Hosted image CI](https://github.com/Rajneesh180/IndexForge/actions/runs/47328960131) verified 1,500 records, 25,892 vocabulary terms, three responding shards, and 109.9 MiB container memory at the post-query observation (512 MiB configured limit). This is a smoke-test measurement, not peak memory or a load-test claim. Public deployment is not yet verified.
+**Remaining work:** automated snapshot refresh, deletion/transfer reconciliation, quota-controlled browser imports, exact phrase matching and relevance judgments. These are not represented as existing functionality.
 
 ## License
 
-IndexForge source code is licensed under Apache-2.0. Indexed GitHub records remain subject to their respective original terms and rights.
+[Apache License 2.0](LICENSE). Indexed public GitHub content remains subject to its original terms and rights.

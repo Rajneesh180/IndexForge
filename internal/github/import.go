@@ -22,6 +22,17 @@ type Client struct {
 }
 
 func (c Client) Fetch(ctx context.Context, repo string, pages int, since string) ([]search.Document, error) {
+	docs, _, err := c.FetchWithStatus(ctx, repo, pages, since)
+	return docs, err
+}
+
+func (c Client) FetchWithStatus(ctx context.Context, repo string, pages int, since string) ([]search.Document, bool, error) {
+	complete := false
+	docs, err := c.fetch(ctx, repo, pages, since, &complete)
+	return docs, complete && err == nil, err
+}
+
+func (c Client) fetch(ctx context.Context, repo string, pages int, since string, complete *bool) ([]search.Document, error) {
 	if !repoPattern.MatchString(repo) || pages < 1 || pages > 100 {
 		return nil, fmt.Errorf("invalid repository or page count")
 	}
@@ -121,7 +132,8 @@ func (c Client) Fetch(ctx context.Context, repo string, pages int, since string)
 			}
 			docs = append(docs, search.Document{CreatedAt: i.Created, Assignees: assigned, Language: meta.Language, Repo: strings.ToLower(repo), Number: i.Number, Title: i.Title, Body: body, URL: i.URL, State: i.State, Kind: kind, Labels: labels, UpdatedAt: i.Updated})
 		}
-		if len(items) < 100 || !strings.Contains(res.Header.Get("Link"), `rel="next"`) {
+		if !strings.Contains(res.Header.Get("Link"), `rel="next"`) {
+			*complete = true
 			break
 		}
 	}

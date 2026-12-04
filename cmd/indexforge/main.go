@@ -32,21 +32,36 @@ func main() {
 		path := f.String("data", "data/index.json", "snapshot file")
 		pages := f.Int("pages", 1, "pages per repository (100 items each)")
 		since := f.String("since", "", "RFC3339 update cutoff, optional")
+		incremental := f.Bool("incremental", false, "resume per-repository update checkpoints")
 		f.Parse(os.Args[2:])
 		if *repos == "" {
 			log.Fatal("-repos required")
 		}
+		if *incremental && *since != "" { log.Fatal("-incremental and -since are mutually exclusive") }
 		existing, e := search.Load(*path)
 		if e != nil && !os.IsNotExist(e) {
 			log.Fatal(e)
 		}
+		checkpoints := map[string]string{}
+		if *incremental {
+			previous, readErr := os.ReadFile(*path)
+			if readErr != nil && !os.IsNotExist(readErr) {log.Fatal(readErr)}
+			sum := sha256.Sum256(previous)
+			checkpoints, e = loadCheckpoints(*path+".manifest.json",hex.EncodeToString(sum[:]))
+			if e!=nil {log.Fatal(e)}
+		}
+		completeness := map[string]bool{}
 		merged := map[string]search.Document{}
 		for _, d := range existing {
 			merged[d.ID()] = d
 		}
 		c := github.Client{Token: os.Getenv("GITHUB_TOKEN")}
 		for _, repo := range strings.Split(*repos, ",") {
-			docs, e := c.Fetch(context.Background(), strings.TrimSpace(repo), *pages, *since)
+			repo = strings.ToLower(strings.TrimSpace(repo))
+			cutoff := *since
+			if *incremental {cutoff=checkpoints[repo]}
+			started:=time.Now().UTC()
+			docs, complete, e := c.FetchWithStatus(context.Background(), repo, *pages, cutoff)
 			if e != nil {
 				log.Fatal(e)
 			}
@@ -55,7 +70,12 @@ func main() {
 					merged[d.ID()] = d
 				}
 			}
-			log.Printf("fetched %d records from %s", len(docs), repo)
+			completeness[repo]=complete
+			if *incremental {
+				checkpoints[repo]=nextCheckpoint(cutoff,complete,started)
+				if cutoff!="" && !complete {log.Printf("%s: update page cap reached; checkpoint unchanged; increase -pages",repo)}
+			}
+			log.Printf("fetched %d records from %s (complete traversal: %t)", len(docs), repo,complete)
 		}
 		docs := make([]search.Document, 0, len(merged))
 		for _, d := range merged {
@@ -73,12 +93,12 @@ func main() {
 			log.Fatal(e)
 		}
 		sum := sha256.Sum256(raw)
-		manifest := map[string]any{"source": "GitHub REST API /repos/{owner}/{repo}/issues", "fetched_at": time.Now().UTC(), "requested_repositories": strings.Split(*repos, ","), "pages_per_repository_cap": *pages, "since": *since, "unique_records": len(docs), "snapshot_sha256": hex.EncodeToString(sum[:]), "merged_existing_records": len(existing), "body_cap_unicode_characters": 32000}
+		manifest := map[string]any{"source": "GitHub REST API /repos/{owner}/{repo}/issues", "fetched_at": time.Now().UTC(), "requested_repositories": strings.Split(*repos, ","), "pages_per_repository_cap": *pages, "since": *since, "unique_records": len(docs), "snapshot_sha256": hex.EncodeToString(sum[:]), "merged_existing_records": len(existing), "body_cap_unicode_characters": 32000, "complete_traversal_by_repo":completeness, "checkpoints":checkpoints, "incremental":*incremental}
 		mf, e := json.MarshalIndent(manifest, "", "  ")
 		if e != nil {
 			log.Fatal(e)
 		}
-		if e = os.WriteFile(*path+".manifest.json", append(mf, '\n'), 0644); e != nil {
+		if e = writeManifest(*path+".manifest.json", append(mf, '\n')); e != nil {
 			log.Fatal(e)
 		}
 		log.Printf("saved %d unique records", len(docs))

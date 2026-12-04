@@ -1,6 +1,6 @@
 # IndexForge
 
-A distributed full-text search engine in Go for public GitHub issues and pull requests. A single-process baseline and a networked multi-process prototype are implemented. No multi-host production deployment or large-corpus benchmark is claimed.
+A distributed full-text search engine in Go for public GitHub issues and pull requests. A single-process baseline and a networked multi-process prototype are implemented. Independent processes and Docker cluster behavior are verified in CI; no multi-host production deployment is claimed.
 
 ## Real data
 The bundled 21-record, title-only snapshot is sourced from public GitHub issues across four repositories. It is a starter smoke-test dataset, not a representative benchmark. See [provenance](data/PROVENANCE.md). The importer fetches official GitHub REST API records, rejects private repositories, retains original URLs, labels, timestamps and assignees when available, and deduplicates by repository and issue number. Bodies are capped at 32,000 Unicode characters. The snapshot is committed atomically after a successful import; a companion manifest records provenance and checksum. Capped incremental fetching does not guarantee all changes are included. Deletions and transfers are not reconciled.
@@ -37,7 +37,7 @@ Run `docker compose up -d --build` to build one immutable generation and start t
 
 ## Verification
 
-[Measured results on 5,000 real GitHub records](docs/benchmark-2026-12-04.md).
+[Original measurements](docs/benchmark-2026-12-04.md) · [Controlled optimization benchmark on 5,000 real GitHub records](docs/optimization-2026-12-04.md).
 ```sh
 go vet ./...
 go test -race ./...
@@ -46,7 +46,7 @@ go run ./cmd/indexforge benchmark -data data/real-corpus.json -min-docs 1000 -ru
 The benchmark measures sequential in-process queries and compares single versus logical-shard ranking; it is not network throughput. The real-corpus workflow fetches actual records and publishes separate in-process and networked-process benchmark reports. Networked tests on the small local starter dataset are smoke checks only.
 
 ## Frontend and next milestones
-A React + TypeScript + Vite application is now implemented. Build it with `npm install --prefix frontend && npm run build --prefix frontend` before building the Go binary; assets are embedded and served from the same origin. Without a frontend build, Go serves the legacy workbench. The browser verification workflow exercises search, repository management instructions, query trace, evidence, dark mode and mobile layout. Public import is intentionally CLI-only; no unauthenticated ingestion endpoint is exposed. The design target separates Search, Repositories, Cluster and Evidence. Show the parsed filters, source-linked results, unknown metadata and snapshot freshness; expose actual shard timing and partial-result warnings. Do not substitute simulated metrics for measured values. Remaining: confirmed browser tests and production deployment, incremental checkpoints and deletion reconciliation, online replica synchronization, real-corpus ranking judgments, networked benchmark results and deployment.
+A React + TypeScript + Vite application is now implemented. Build it with `npm install --prefix frontend && npm run build --prefix frontend` before building the Go binary; assets are embedded and served from the same origin. Without a frontend build, Go serves the legacy workbench. The browser verification workflow exercises search, repository management instructions, query trace, evidence, dark mode and mobile layout. Public import is intentionally CLI-only; no unauthenticated ingestion endpoint is exposed. The design target separates Search, Repositories, Cluster and Evidence. Show the parsed filters, source-linked results, unknown metadata and snapshot freshness; expose actual shard timing and partial-result warnings. Do not substitute simulated metrics for measured values. The browser suite and networked benchmark have passed in CI. Remaining: public deployment, incremental checkpoints and deletion reconciliation, online replica synchronization and relevance judgments.
 
 ## License
 

@@ -48,6 +48,14 @@ The benchmark measures sequential in-process queries and compares single versus 
 ## Frontend and next milestones
 A React + TypeScript + Vite application is now implemented. Build it with `npm install --prefix frontend && npm run build --prefix frontend` before building the Go binary; assets are embedded and served from the same origin. Without a frontend build, Go serves the legacy workbench. The browser verification workflow exercises search, repository management instructions, query trace, evidence, dark mode and mobile layout. Public import is intentionally CLI-only; no unauthenticated ingestion endpoint is exposed. The design target separates Search, Repositories, Cluster and Evidence. Show the parsed filters, source-linked results, unknown metadata and snapshot freshness; expose actual shard timing and partial-result warnings. Do not substitute simulated metrics for measured values. The browser suite and networked benchmark have passed in CI. Remaining: public deployment, incremental checkpoints and deletion reconciliation, online replica synchronization and relevance judgments.
 
+## Hosted demonstration (deployment profile)
+
+`Dockerfile.hosted` builds the React interface and imports up to 1,500 actual public GitHub records from five repositories during the image build. It prepares a checksummed generation and starts three independent shard processes, one replica and the public coordinator in a single container. A supervisor restarts exited child processes. The indexed snapshot is fixed at build time; no unauthenticated live ingestion or failure controls are exposed. No private repository is accessed.
+
+`render.yaml` explicitly selects the free compute plan and disables automatic deploys. Render's free instance hours are shared across services in a workspace; confirm available quota before creating a service, particularly if CommerceFlow is hosted there. The profile is a single-host demonstration, not multi-host high availability. Free hosting can sleep or exhaust its quota. The image verification workflow uses a 512 MiB memory limit and 0.5 CPU, not a guarantee of performance on Render's smaller free CPU allocation. The hosted image fails its build rather than silently substituting the starter snapshot if the API import fails.
+
+To run locally: `DOCKER_BUILDKIT=1 docker build -f Dockerfile.hosted -t indexforge-hosted . && docker run --rm -p 8080:8080 --memory=512m indexforge-hosted`. A GitHub API token can be provided as a BuildKit secret, not a build argument or committed file. Production deployment is not yet verified.
+
 ## License
 
 IndexForge source code is licensed under Apache-2.0. Indexed GitHub records remain subject to their respective original terms and rights.

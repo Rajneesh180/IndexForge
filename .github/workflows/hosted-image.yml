@@ -1,0 +1,38 @@
+name: Free-tier hosted image verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['Dockerfile.hosted','cmd/indexforge-host/**','render.yaml','.github/workflows/hosted-image.yml']
+permissions:
+  contents: read
+jobs:
+  hosted:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build hosted image from real GitHub records
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          DOCKER_BUILDKIT=1 docker build --secret id=github_token,env=GITHUB_TOKEN -f Dockerfile.hosted -t indexforge-hosted:ci .
+      - name: Run within free-tier memory envelope
+        run: |
+          docker run -d --name indexforge-hosted --memory=512m --cpus=0.5 --pids-limit=128 -p 127.0.0.1:8080:8080 indexforge-hosted:ci
+          curl --retry 60 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/api/stats > /tmp/hosted-stats.json
+          python3 - <<'PY'
+          import json, urllib.request
+          stats=json.load(open('/tmp/hosted-stats.json'))
+          assert 1000 <= stats['documents'] <= 1500, stats
+          assert stats['mode']=='networked' and len(stats['shards'])==3,stats
+          with urllib.request.urlopen('http://127.0.0.1:8080/api/search?q=TLS',timeout=20) as r:
+              result=json.load(r)
+          assert result['hits'] and not result['partial'] and len(result['shards'])==3,result
+          assert all(not s.get('error') for s in result['shards']),result
+          print(json.dumps(stats))
+          print('Public coordinator and all three independent shards responded.')
+          PY
+          docker stats --no-stream indexforge-hosted
+      - if: always()
+        run: docker logs indexforge-hosted || true; docker rm -f indexforge-hosted || true

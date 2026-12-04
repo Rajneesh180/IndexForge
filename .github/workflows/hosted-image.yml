@@ -20,7 +20,16 @@ jobs:
       - name: Run within free-tier memory envelope
         run: |
           docker run -d --name indexforge-hosted --memory=512m --cpus=0.5 --pids-limit=128 -p 127.0.0.1:8080:8080 indexforge-hosted:ci
-          curl --retry 60 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/api/stats > /tmp/hosted-stats.json
+          ready=false
+          for attempt in $(seq 1 120); do
+            if curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8080/api/stats > /tmp/hosted-stats.json; then
+              ready=true
+              break
+            fi
+            test "$(docker inspect -f '{{.State.Running}}' indexforge-hosted)" = true || exit 1
+            sleep 1
+          done
+          test "$ready" = true
           python3 - <<'PY'
           import json, urllib.request
           stats=json.load(open('/tmp/hosted-stats.json'))

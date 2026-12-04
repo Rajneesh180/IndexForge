@@ -199,7 +199,11 @@ func ShardHandler(m Manifest, id int, x *search.Index) http.Handler {
 			http.Error(w, "generation mismatch", 409)
 			return
 		}
-		write(w, Reply{m.Generation, id, x.SearchGlobal(q.Query, q.Limit, m.Corpus)})
+		hits := x.SearchGlobal(q.Query, q.Limit, m.Corpus)
+		for i := range hits {
+			hits[i].Body = "" // Only excerpts cross the network.
+		}
+		write(w, Reply{m.Generation, id, hits})
 	})
 	return mux
 }

@@ -1,6 +1,7 @@
 package search
 
 import (
+	"container/heap"
 	"encoding/json"
 	"errors"
 	"hash/fnv"
@@ -360,17 +361,13 @@ func (x *Index) SearchGlobal(q Query, k int, corpus Corpus) []Hit {
 					scores[id] += idf * f * 2.2 / (f + 1.2*(0.25+0.75*float64(s.lengths[id])/avg))
 				}
 			}
-			hits := make([]Hit, 0, len(scores))
+			best := &topHits{hits: make([]Hit, 0, k), filterOnly: len(terms) == 0}
 			for id, score := range scores {
 				if d := s.docs[id]; matches(d, q) {
-					hits = append(hits, Hit{Document: d, Score: score, Snippet: Snippet(d.Body, q.Text)})
+					best.add(Hit{Document: d, Score: score}, k)
 				}
 			}
-			sort.Slice(hits, func(i, j int) bool { return Better(hits[i], hits[j], len(terms) == 0) })
-			if len(hits) > k {
-				hits = hits[:k]
-			}
-			results[i] = hits
+			results[i] = best.hits
 		}(i)
 	}
 	wg.Wait()
@@ -382,8 +379,38 @@ func (x *Index) SearchGlobal(q Query, k int, corpus Corpus) []Hit {
 	if len(out) > k {
 		out = out[:k]
 	}
+	for i := range out {
+		out[i].Snippet = Snippet(out[i].Body, q.Text)
+	}
 	return out
 }
+
+// A worst-first heap keeps only the best k matches. Better defines the
+// same total order used by the coordinator, including stable ID tie-breaking.
+type topHits struct {
+	hits []Hit
+	filterOnly bool
+}
+func (h topHits) Len() int { return len(h.hits) }
+func (h topHits) Less(i, j int) bool { return Better(h.hits[j], h.hits[i], h.filterOnly) }
+func (h topHits) Swap(i, j int) { h.hits[i], h.hits[j] = h.hits[j], h.hits[i] }
+func (h *topHits) Push(x any) { h.hits = append(h.hits, x.(Hit)) }
+func (h *topHits) Pop() any {
+	i := len(h.hits)-1
+	x := h.hits[i]
+	h.hits[i] = Hit{}
+	h.hits = h.hits[:i]
+	return x
+}
+func (h *topHits) add(x Hit, k int) {
+	if len(h.hits) < k {
+		heap.Push(h, x)
+	} else if Better(x, h.hits[0], h.filterOnly) {
+		h.hits[0] = x
+		heap.Fix(h, 0)
+	}
+}
+
 func Load(path string) ([]Document, error) {
 	b, e := os.ReadFile(path)
 	if e != nil {

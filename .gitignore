@@ -1,0 +1,6 @@
+/indexforge
+/data/index.json
+/data/.index-*
+/data/*.manifest.json
+/data/real-corpus.json
+/data/real-benchmark.json

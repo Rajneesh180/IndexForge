@@ -1,0 +1,176 @@
+[
+  {
+    "repo": "kubernetes/kubernetes",
+    "number": 142223,
+    "title": "API Server Write Throughput: Address Allocation Ceiling and Degraded State Bottlenecks",
+    "url": "https://github.com/kubernetes/kubernetes/issues/142223",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "kubernetes/kubernetes",
+    "number": 142366,
+    "title": "Switch to upstream cel library",
+    "url": "https://github.com/kubernetes/kubernetes/issues/142366",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "kubernetes/kubernetes",
+    "number": 142201,
+    "title": "Eviction of healthy pods does not pin pod ResourceVersion between PDB check and Delete",
+    "url": "https://github.com/kubernetes/kubernetes/issues/142201",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "kubernetes/kubernetes",
+    "number": 142305,
+    "title": "Pod inside its startup period becomes Ready after a kubelet restart",
+    "url": "https://github.com/kubernetes/kubernetes/issues/142305",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "kubernetes/kubernetes",
+    "number": 142367,
+    "title": "Adopt the cel performance improvement with the upcoming cel 0.34 release",
+    "url": "https://github.com/kubernetes/kubernetes/issues/142367",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "kubernetes/kubernetes",
+    "number": 144333,
+    "title": "retry.OnErrorWithContext / retry.RetryOnConflictWithContext",
+    "url": "https://github.com/kubernetes/kubernetes/issues/144333",
+    "kind": "issue",
+    "state": "open",
+    "labels": [
+      "good first issue"
+    ]
+  },
+  {
+    "repo": "kubernetes/kubernetes",
+    "number": 138149,
+    "title": "Migrate DRA components to support granular authorization on status updates",
+    "url": "https://github.com/kubernetes/kubernetes/issues/138149",
+    "kind": "issue",
+    "state": "open",
+    "labels": [
+      "good first issue"
+    ]
+  },
+  {
+    "repo": "open-telemetry/opentelemetry-collector",
+    "number": 16536,
+    "title": "Reconnect gRPC clients when the TLS client certificate changes on disk",
+    "url": "https://github.com/open-telemetry/opentelemetry-collector/issues/16536",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "open-telemetry/opentelemetry-collector",
+    "number": 8903,
+    "title": "Dependency Dashboard",
+    "url": "https://github.com/open-telemetry/opentelemetry-collector/issues/8903",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "open-telemetry/opentelemetry-collector",
+    "number": 10927,
+    "title": "[Flaky test] Test_ComponentStatusReporting_SharedInstance flaky",
+    "url": "https://github.com/open-telemetry/opentelemetry-collector/issues/10927",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "open-telemetry/opentelemetry-collector",
+    "number": 16256,
+    "title": "otlphttp exporter: treat HTTP 408 Request Timeout as retryable",
+    "url": "https://github.com/open-telemetry/opentelemetry-collector/issues/16256",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "open-telemetry/opentelemetry-collector",
+    "number": 16558,
+    "title": "[cmd/mdatagen] Generate entity configuration interface for events",
+    "url": "https://github.com/open-telemetry/opentelemetry-collector/issues/16558",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "golang/go",
+    "number": 83145,
+    "title": "runtime: SIGPROF during vgetrandom1 on linux/amd64 causes \"invalid runtime symbol table\"",
+    "url": "https://github.com/golang/go/issues/83145",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "golang/go",
+    "number": 83673,
+    "title": "container/ring: overflow in Ring.Unlink(math.MaxInt)",
+    "url": "https://github.com/golang/go/issues/83673",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "golang/go",
+    "number": 83670,
+    "title": "go test -race  does not function correctly on Windows.",
+    "url": "https://github.com/golang/go/issues/83670",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "golang/go",
+    "number": 42239,
+    "title": "testing: document -test.benchmem and ReportAllocs output format",
+    "url": "https://github.com/golang/go/issues/42239",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "golang/go",
+    "number": 83672,
+    "title": "crypto/tls: unmarshalCertificate skips extension checks on non-leaf certs and TLS 1.3 message parsers accept duplicate extensions",
+    "url": "https://github.com/golang/go/issues/83672",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "redis/redis",
+    "number": 15474,
+    "title": "[NEW] support for post-quantum TLS",
+    "url": "https://github.com/redis/redis/issues/15474",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "redis/redis",
+    "number": 15836,
+    "title": "[BUG] XADD IDMP entries never expire once the stream's last ID is ahead of the clock",
+    "url": "https://github.com/redis/redis/issues/15836",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "redis/redis",
+    "number": 14285,
+    "title": "API suggestion: variadic vectorset commands",
+    "url": "https://github.com/redis/redis/issues/14285",
+    "kind": "issue",
+    "state": "open"
+  },
+  {
+    "repo": "redis/redis",
+    "number": 15886,
+    "title": "[NEW] Validate the attribute JSON in VSETATTR and VADD SETATTR",
+    "url": "https://github.com/redis/redis/issues/15886",
+    "kind": "issue",
+    "state": "open"
+  }
+]

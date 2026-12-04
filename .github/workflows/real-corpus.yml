@@ -1,0 +1,35 @@
+name: Real GitHub corpus benchmark
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: indexforge-real-corpus
+  cancel-in-progress: false
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+      - name: Fetch real public GitHub records (bounded pages)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          go run ./cmd/indexforge import -repos kubernetes/kubernetes,golang/go,open-telemetry/opentelemetry-collector,redis/redis,vercel/next.js -pages 10 -data data/real-corpus.json
+      - name: Run measured benchmark on imported corpus
+        run: |
+          go run ./cmd/indexforge benchmark -data data/real-corpus.json -min-docs 1000 -runs 300 -trials 3 > data/real-benchmark.json
+          cat data/real-benchmark.json
+          sha256sum data/real-corpus.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: real-github-benchmark
+          path: |
+            data/real-benchmark.json
+            data/real-corpus.json.manifest.json

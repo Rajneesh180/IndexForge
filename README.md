@@ -1,3 +1,43 @@
 # IndexForge
 
-Distributed full-text search engine in Go for real public GitHub issues and pull requests. Work in progress: the networked prototype and verification workflows are being imported; no production deployment or large-corpus benchmark is claimed.
+A distributed full-text search engine in Go for public GitHub issues and pull requests. A single-process baseline and a networked multi-process prototype are implemented. No multi-host production deployment or large-corpus benchmark is claimed.
+
+## Real data
+The bundled 21-record, title-only snapshot is sourced from public GitHub issues across four repositories. It is a starter smoke-test dataset, not a representative benchmark. See [provenance](data/PROVENANCE.md). The importer fetches official GitHub REST API records, rejects private repositories, retains original URLs, labels, timestamps and assignees when available, and deduplicates by repository and issue number. Bodies are capped at 32,000 Unicode characters. The snapshot is committed atomically after a successful import; a companion manifest records provenance and checksum. Capped incremental fetching does not guarantee all changes are included. Deletions and transfers are not reconciled.
+
+## Run
+Go 1.23 or newer, with no external Go dependencies.
+```sh
+go run ./cmd/indexforge serve -data data/seed.json
+```
+Open http://127.0.0.1:8080. Example: `good first issues in Kubernetes`, `TLS certificate`, `repo:golang/go is:open`.
+
+To fetch a bounded real corpus from five public repositories (up to 5,000 records, not a guaranteed count), run:
+```sh
+go run ./cmd/indexforge import -repos kubernetes/kubernetes,golang/go,open-telemetry/opentelemetry-collector,redis/redis,vercel/next.js -pages 10 -data data/real-corpus.json
+```
+An optional GITHUB_TOKEN increases API budget; never expose it in the browser or repository. The example requests up to 55 API calls. Rate limit responses stop the importer with diagnostic headers. [Official rate-limit documentation](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+
+## Networked prototype
+```sh
+go build -o /tmp/indexforge ./cmd/indexforge
+/tmp/indexforge prepare -data data/seed.json -dir /tmp/indexforge-generation -shards 3
+# Separate processes:
+/tmp/indexforge shard -dir /tmp/indexforge-generation -id 0 -addr 127.0.0.1:8100
+/tmp/indexforge shard -dir /tmp/indexforge-generation -id 1 -addr 127.0.0.1:8101
+/tmp/indexforge shard -dir /tmp/indexforge-generation -id 2 -addr 127.0.0.1:8102
+/tmp/indexforge shard -dir /tmp/indexforge-generation -id 0 -addr 127.0.0.1:8103
+/tmp/indexforge coordinator -dir /tmp/indexforge-generation -routes 'http://127.0.0.1:8100|http://127.0.0.1:8103,http://127.0.0.1:8101,http://127.0.0.1:8102'
+```
+Immutable generation directories contain checksummed document partitions and corpus-wide BM25 statistics. Posting lists are rebuilt on startup. The coordinator fans out HTTP queries, merges results and tries configured same-generation replicas. Missing partitions are reported explicitly. Replication is static snapshot replication, not an online consensus system.
+
+## Verification
+```sh
+go vet ./...
+go test -race ./...
+go run ./cmd/indexforge benchmark -data data/real-corpus.json -min-docs 1000 -runs 300 -trials 3
+```
+The benchmark measures sequential in-process queries and compares single versus logical-shard ranking; it is not network throughput. The manual real-corpus workflow fetches actual records and publishes measured evidence. Networked tests on the small local starter dataset are smoke checks only.
+
+## Frontend and next milestones
+The current browser UI is an initial search workbench, not a finished React/TypeScript application. The design target separates Search, Repositories, Cluster and Evidence. Show the parsed filters, source-linked results, unknown metadata and snapshot freshness; expose actual shard timing and partial-result warnings. Do not substitute simulated metrics for measured values. Remaining: production-quality responsive UI, persisted posting segments, incremental checkpoints and deletion reconciliation, online replica synchronization, real-corpus ranking judgments, networked benchmarks, deployment and license.

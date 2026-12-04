@@ -22,6 +22,7 @@ RUN --mount=type=secret,id=github_token \
     chmod -R a+rX /generation
 
 FROM alpine:3.22
+RUN apk add --no-cache ca-certificates
 COPY --from=build /indexforge /indexforge
 COPY --from=build /indexforge-host /indexforge-host
 COPY --from=build /generation /generation

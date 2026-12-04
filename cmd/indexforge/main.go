@@ -203,7 +203,7 @@ func handler(x *search.Index) http.Handler {
 		return map[string]any{"hits": hits, "query": q, "elapsed_ms": elapsed, "partial": false}
 	}, func(ctx context.Context, input string, k int) (any,error) {
 		return github.SearchIssues(ctx,input,k,x.Corpus().Repos)
-	}))
+	})
 }
 
 type liveSearchGate struct {

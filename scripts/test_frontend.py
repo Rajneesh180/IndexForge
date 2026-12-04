@@ -15,6 +15,15 @@ with sync_playwright() as p:
     expect(page.get_by_text("2 results returned")).to_be_visible()
     expect(page.get_by_role("link", name="retry.OnErrorWithContext / retry.RetryOnConflictWithContext", exact=False)).to_be_visible()
     page.screenshot(path="frontend-search.png", full_page=True)
+    # Stub only the external API response for deterministic browser interaction tests.
+    page.route("**/api/live-search?*", lambda route: route.fulfill(json={"source":"github_live","query":{"repo":"kubernetes/kubernetes"},"total_count":1,"incomplete_results":False,"elapsed_ms":10,"hits":[{"repo":"kubernetes/kubernetes","number":1,"title":"Live test result","url":"https://github.com/kubernetes/kubernetes/issues/1","kind":"issue","state":"open","score":0}]}))
+    page.get_by_role("button", name="GitHub live", exact=True).click()
+    expect(page.get_by_text("GitHub Live results", exact=True)).to_be_visible()
+    expect(page.get_by_role("link",name="Live test result",exact=False)).to_be_visible()
+    assert page.locator(".score").inner_text()=="GitHub Live"
+    page.get_by_role("button",name="IndexForge index",exact=True).click()
+    expect(page.get_by_text("2 results returned")).to_be_visible()
+    assert page.locator(".score").first.inner_text().startswith("BM25")
     page.get_by_role("button", name="Repositories", exact=True).click()
     expect(page.get_by_role("heading", name="Repository index")).to_be_visible()
     page.get_by_label("Repository URL or owner/name").fill("https://github.com/prometheus/prometheus")
@@ -26,7 +35,7 @@ with sync_playwright() as p:
     expect(page.get_by_role("heading", name="Engineering evidence")).to_be_visible()
     page.get_by_label("Color theme").select_option("dark")
     page.screenshot(path="frontend-evidence-dark.png", full_page=True)
-    page.get_by_role("button", name="Search", exact=True).click()
+    page.get_by_role("navigation",name="Workspaces").get_by_role("button", name="Search", exact=True).click()
     page.set_viewport_size({"width":390,"height":844})
     page.screenshot(path="frontend-mobile.png", full_page=True)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "mobile overflow"

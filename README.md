@@ -2,7 +2,7 @@
 
 **Distributed full-text search engine for open-source GitHub issues and pull requests, built from scratch in Go.**
 
-[Live demo](https://indexforge-m1sc.onrender.com/) · [Performance benchmark](docs/optimization-2026-12-04.md) · [CI verification](https://github.com/Rajneesh180/IndexForge/actions/runs/47355008944) · [Hosted integration tests](https://github.com/Rajneesh180/IndexForge/actions/runs/47355008792)
+[Performance benchmark](docs/optimization-2026-12-04.md) · [CI verification](https://github.com/Rajneesh180/IndexForge/actions/runs/47355008944) · [Hosted integration tests](https://github.com/Rajneesh180/IndexForge/actions/runs/47355008792)
 
 ![Go verification](https://github.com/Rajneesh180/IndexForge/actions/workflows/ci.yml/badge.svg)
 ![Frontend verification](https://github.com/Rajneesh180/IndexForge/actions/workflows/frontend.yml/badge.svg)
@@ -36,9 +36,7 @@ The optimization combines a bounded top-K heap, deferred snippet generation, sma
 
 [Benchmark methodology and dataset checksum](docs/optimization-2026-12-04.md) · [Verified Actions run and raw artifacts](https://github.com/Rajneesh180/IndexForge/actions/runs/47326657237) · [Original real-corpus benchmark](docs/benchmark-2026-12-04.md)
 
-## Explore the live demo
-
-[Open IndexForge](https://indexforge-m1sc.onrender.com/)
+## Explore the application
 
 | Workspace | What to try |
 | --- | --- |
@@ -186,9 +184,9 @@ go build -o /tmp/indexforge ./cmd/indexforge
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| GET | [`/api/stats`](https://indexforge-m1sc.onrender.com/api/stats) | Corpus size, repository list, partition counts and generation metadata |
-| GET | [`/api/search?q=TLS&limit=10`](https://indexforge-m1sc.onrender.com/api/search?q=TLS&limit=10) | Custom indexed ranking, parsed query, shard timings and partial-result status |
-| GET | [`/api/live-search?q=repo:prometheus/prometheus&limit=3`](https://indexforge-m1sc.onrender.com/api/live-search?q=repo%3Aprometheus%2Fprometheus&limit=3) | Public GitHub discovery, source, match count and API completeness |
+| GET | `/api/stats` | Corpus size, repository list, partition counts and generation metadata |
+| GET | `/api/search?q=TLS&limit=10` | Custom indexed ranking, parsed query, shard timings and partial-result status |
+| GET | `/api/live-search?q=repo:prometheus/prometheus&limit=3` | Public GitHub discovery, source, match count and API completeness |
 
 Indexed searches support repository, state, record type, label, language and assignment filters. Common contributor-search phrases are normalized deterministically, not by an LLM.
 
@@ -205,7 +203,7 @@ The CLI benchmark measures in-process search. The real-corpus workflow separatel
 
 ## Deployment and scope
 
-The [public demo](https://indexforge-m1sc.onrender.com/) was deployed on Render on December 4, 2026, from commit [`6381cdf`](https://github.com/Rajneesh180/IndexForge/commit/6381cdfe5f168cc00e129068d7bf270d02451461). Deployment logs confirmed 1,500 imported records, three primary processes, one replica and a coordinator. Indexed search was verified through the public web interface; the external live-search integration was verified in hosted-container CI.
+The hosted application was deployed on Render on December 4, 2026, from commit [`6381cdf`](https://github.com/Rajneesh180/IndexForge/commit/6381cdfe5f168cc00e129068d7bf270d02451461). Deployment logs confirmed 1,500 imported records, three primary processes, one replica and a coordinator. Indexed search was verified through the public web interface; the external live-search integration was verified in hosted-container CI.
 
 `Dockerfile.hosted` builds a fresh real-data snapshot and the React interface, starts independent processes under a supervisor, and exposes only the coordinator. It fails rather than falling back silently to starter data when ingestion fails.
 
